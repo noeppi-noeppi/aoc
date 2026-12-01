@@ -1,0 +1,40 @@
+#include <crt.mice>
+#include <scan.mice>
+#include <print.mice>
+#include <long.mice>
+#include <long/print.mice>
+#include <malloc.mice>
+
+int main(uint argc, char **argv) {
+  uint *ctr = malloc(1000);
+  for (int i = 0; i < 1000; i++) {
+    ctr[i] = (uint) -1;
+  }
+  int data = scan_int(STDIN);
+  while (data != 0) {
+    if (data < 0 || data >= 1000) return 1;
+    ctr[data] += 1;
+    data = scan_int(STDIN);
+  }
+  uint min1 = 0;
+  uint min2 = 0;
+  uint min3 = 0;
+  for (uint i = 0; i < 1000; i++) {
+    if (ctr[i] <= ctr[min1]) {
+      min3 = min2;
+      min2 = min1;
+      min1 = i;
+    } else if (ctr[i] <= ctr[min2]) {
+      min3 = min2;
+      min2 = i;
+    } else if (ctr[i] <= ctr[min2]) {
+      min3 = i;
+    }
+  }
+  long_t result = l_unew(min1);
+  result = l_mul(result, l_unew(min2));
+  result = l_mul(result, l_unew(min3));
+  print_long(STDOUT, result);
+  println(STDOUT);
+  return 0;
+}
