@@ -1,0 +1,46 @@
+#include <crt.mice>
+#include <print.mice>
+
+#define C_RED    ((int) 0)
+#define C_ORANGE ((int) 1)
+#define C_YELLOW ((int) 2)
+#define C_GREEN  ((int) 3)
+#define C_BLUE   ((int) 4)
+#define C_VIOLET ((int) 5)
+
+int parse_wp(char wp) {
+  if (wp == 'r') return C_RED;
+  if (wp == 'o') return C_ORANGE;
+  if (wp == 'y') return C_YELLOW;
+  if (wp == 'g') return C_GREEN;
+  if (wp == 'b') return C_BLUE;
+  if (wp == 'v') return C_VIOLET;
+  exit(1);
+}
+
+uint wp_dist(int wp1, int wp2) {
+  if (wp1 == wp2) {
+    return 6;
+  } else if (wp1 < wp2) {
+    return (uint) (wp2 - wp1);
+  } else {
+    return (uint) ((wp2 + 6) - wp1);
+  }
+}
+
+int main(uint argc, char **argv) {
+  if (argc != 1) return 1;
+  int cur = C_RED;
+  uint dist = 0;
+  char *str = argv[0];
+  uint off = 0;
+  while (str[off] != '\0') {
+    int wp = parse_wp(str[off]);
+    dist += wp_dist(cur, wp);
+    cur = wp;
+    off += 1;
+  }
+  print_int(STDOUT, (int) dist);
+  println(STDOUT);
+  return 0;
+}

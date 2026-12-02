@@ -1,0 +1,65 @@
+#include <crt.mice>
+#include <stdlib.mice>
+#include <print.mice>
+#include <malloc.mice>
+
+#define C_RED    ((int) 0)
+#define C_ORANGE ((int) 1)
+#define C_YELLOW ((int) 2)
+#define C_GREEN  ((int) 3)
+#define C_BLUE   ((int) 4)
+#define C_VIOLET ((int) 5)
+
+int parse_wp(char wp) {
+  if (wp == 'r') return C_RED;
+  if (wp == 'o') return C_ORANGE;
+  if (wp == 'y') return C_YELLOW;
+  if (wp == 'g') return C_GREEN;
+  if (wp == 'b') return C_BLUE;
+  if (wp == 'v') return C_VIOLET;
+  exit(1);
+}
+
+uint wp_dist(int wp1, int wp2) {
+  if (wp1 == wp2) {
+    return 6;
+  } else if (wp1 < wp2) {
+    return (uint) (wp2 - wp1);
+  } else {
+    return (uint) ((wp2 + 6) - wp1);
+  }
+}
+
+int wp_move(int wp, uint *dist_ptr, uint* wp_counts) {
+  uint max = 0;
+  int max_idx = -1;
+  for (int next = 0; next < 6; next++) {
+    if (wp_counts[next] > 0 && wp_dist(wp, next) > max) {
+      max = wp_dist(wp, next);
+      max_idx = next;
+    }
+  }
+  if (max_idx == -1) return -1;
+  *dist_ptr += max + umul(wp_counts[max_idx] - 1, 6);
+  wp_counts[max_idx] = 0;
+  return max_idx;
+}
+
+int main(uint argc, char **argv) {
+  uint *wp_counts = malloc(6);
+  if (argc != 1) return 1;
+  char *str = argv[0];
+  uint off = 0;
+  while (str[off] != '\0') {
+    wp_counts[parse_wp(str[off])] += 1;
+    off += 1;
+  }
+  int cur = C_RED;
+  uint dist = 0;
+  while (cur != -1) {
+    cur = wp_move(cur, &dist, wp_counts);
+  }
+  print_int(STDOUT, (int) dist);
+  println(STDOUT);
+  return 0;
+}
