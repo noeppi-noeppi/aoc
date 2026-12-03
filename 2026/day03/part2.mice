@@ -1,0 +1,68 @@
+#include <crt.mice>
+#include <scan.mice>
+#include <print.mice>
+#include <malloc.mice>
+
+struct {
+  char **data;
+  uint width;
+  uint height;
+} grid;
+
+struct grid read_grid() {
+  struct grid grid;
+  uint buf_len = 16;
+  grid.height = 0;
+  grid.width = (uint) -1;
+  grid.data = malloc(buf_len);
+  char *line = nullptr;
+  while (scan_line(STDIN, &line)) {
+    uint line_len = strlen(line);
+    if (line_len > 0) {
+      if (line_len < grid.width) {
+        grid.width = line_len;
+      }
+      (grid.data)[grid.height++] = line;
+    }
+    line = nullptr;
+    if (grid.height == buf_len) {
+      grid.data = realloc(grid.data, 16 + buf_len);
+      buf_len += 16;
+    }
+  }
+  (grid.data)[grid.height] = nullptr;
+  return grid;
+}
+
+bool is_tree(struct grid grid, int x, int y) {
+  return x >= 0 && x < grid.width && y >= 0 && y < grid.height && grid.data[y][x] == '#';
+}
+
+int main(uint argc, char **argv) {
+  struct grid grid = read_grid();
+  int count = 0;
+  for (int x1 = 0; x1 < grid.width; x1++) {
+    print_int(STDOUT, x1);
+    println(STDOUT);
+    for (int y1 = 0; y1 < grid.height; y1++) {
+      for (int dx = -((int) grid.width); dx < grid.width; dx++) {
+        for (int dy = -((int) grid.height); dy < grid.height; dy++) {
+          if (dx != 0 || dy != 0) {
+            int x2 = x1 + dx;
+            int y2 = y1 + dy;
+            int x3 = x2 + dy;
+            int y3 = y2 - dx;
+            int x4 = x3 - dx;
+            int y4 = y3 - dy;
+            if (is_tree(grid, x1, y1) && is_tree(grid, x2, y2) && is_tree(grid, x3, y3) && is_tree(grid, x4, y4)) {
+              count += 1;
+            }
+          }
+        }
+      }
+    }
+  }
+  print_int(STDOUT, (count >> 2));
+  println(STDOUT);
+  return 0;
+}
