@@ -1,0 +1,57 @@
+#include <crt.mice>
+#include <stdlib.mice>
+#include <scan.mice>
+#include <print.mice>
+#include <malloc.mice>
+
+uint min_insn(const char *pattern) {
+  uint count = 1;
+  while (true) {
+    if (check_insn(pattern, count)) return count;
+    count += 1;
+  }
+}
+
+char *check_buf = nullptr;
+bool check_insn(const char *pattern, uint count) {
+  if (check_buf == nullptr) check_buf = malloc(16);
+  check_buf = realloc(check_buf, count);
+
+  uint mod = 0;
+  memset(check_buf, '?', count);
+  for (uint idx = 0; pattern[idx] != '\0'; idx++) {
+    if (mod == count) mod -= count;
+    if (pattern[idx] != '?') {
+      if (check_buf[mod] != '?' && check_buf[mod] != pattern[idx]) return false;
+      if (check_buf[mod] == '?') check_buf[mod] = pattern[idx];
+    }
+    mod += 1;
+  }
+  return true;
+}
+
+void scan_barcode(char **buf_p) {
+  char *buf = *buf_p;
+  if (buf == nullptr) buf = malloc(32768);
+  uint idx = 0;
+  uint cap = msize(buf);
+  char *line = nullptr;
+  while (scan_line(STDIN, &line)) {
+    uint line_len = strlen(line);
+    if (idx + line_len + 1 <= cap) {
+      buf = realloc(buf, cap + cap);
+    }
+    memcpy((char *) ((uint) buf + idx), line, line_len);
+    idx += line_len;
+  }
+  buf[idx] = '\0';
+  *buf_p = buf;
+}
+
+int main(uint argc, char **argv) {
+  char *buf = nullptr;
+  scan_barcode(&buf);
+  print_int(STDOUT, (int) min_insn(buf));
+  println(STDOUT);
+  return 0;
+}

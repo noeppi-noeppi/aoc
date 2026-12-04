@@ -1,0 +1,42 @@
+#include <crt.mice>
+#include <stdlib.mice>
+#include <scan.mice>
+#include <print.mice>
+#include <malloc.mice>
+
+uint min_insn(const char *pattern) {
+  uint count = 1;
+  while (true) {
+    if (check_insn(pattern, count)) return count;
+    count += 1;
+  }
+}
+
+char *check_buf = nullptr;
+bool check_insn(const char *pattern, uint count) {
+  if (check_buf == nullptr) check_buf = malloc(16);
+  check_buf = realloc(check_buf, count);
+
+  uint mod = 0;
+  memset(check_buf, '?', count);
+  for (uint idx = 0; pattern[idx] != '\0'; idx++) {
+    if (mod == count) mod -= count;
+    if (pattern[idx] != '?') {
+      if (check_buf[mod] != '?' && check_buf[mod] != pattern[idx]) return false;
+      if (check_buf[mod] == '?') check_buf[mod] = pattern[idx];
+    }
+    mod += 1;
+  }
+  return true;
+}
+
+int main(uint argc, char **argv) {
+  uint sum = 0;
+  char *buf = nullptr;
+  while (scan_line(STDIN, &buf)) {
+    sum += min_insn(buf);
+  }
+  print_int(STDOUT, (int) sum);
+  println(STDOUT);
+  return 0;
+}
