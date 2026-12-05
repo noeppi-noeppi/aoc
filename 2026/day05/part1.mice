@@ -1,0 +1,171 @@
+#include <crt.mice>
+#include <stdlib.mice>
+#include <malloc.mice>
+#include <print.mice>
+
+#define OP_APPEND   ((byte)  0)
+#define OP_MULTIPLY ((byte)  1)
+#define OP_DIVIDE   ((byte)  2)
+#define OP_REPLACE  ((byte)  3)
+#define OP_OCTAL    ((byte)  4)
+#define OP_DELETE   ((byte)  5)
+#define OP_INVALID  ((byte) -1)
+#define OP_EOF      ((byte) -2)
+
+#define button_t struct button
+struct {
+  byte op;
+  uint arg;
+  uint rep;
+} button;
+
+void skip_space(char **str_p) {
+  char *str = *str_p;
+  uint off = 0;
+  while (str[off] == ' ') off+= 1;
+  *str_p = (char *) ((uint) str + off);
+}
+
+button_t *parse_buttons(char *str) {
+  button_t *buttons = malloc(sizeof(button_t, 16));
+  uint offset = 0;
+  button_t button;
+  do {
+    if (offset == 16) {
+      print_str(STDOUT, "Too many buttons.\n");
+      exit(1);
+    }
+    button = parse_button(&str);
+    if (button.op == OP_INVALID) {
+      print_str(STDOUT, "Invalid button.\n");
+      exit(1);
+    }
+    buttons[offset] = button;
+    offset += 1;
+  } while (button.op != OP_EOF);
+  return buttons;
+}
+
+button_t parse_button(char **str_p) {
+  char *str = *str_p;
+  skip_space(&str);
+  button_t button;
+  button.op = OP_EOF;
+  if (str[0] == '\0') return button;
+  button.op = OP_INVALID;
+  if (str[0] != '[') return button;
+  if (str[1] >= '0' && str[1] <= '9' && str[2] == ']') {
+    button.op = OP_APPEND;
+    button.arg = (uint) str[1] - (uint) '0';
+    *str_p = (char *) ((uint) str + 3);
+  } else if (str[1] == '*' && str[2] >= '0' && str[2] <= '9' && str[3] == ']') {
+    button.op = OP_MULTIPLY;
+    button.arg = (uint) str[2] - (uint) '0';
+    *str_p = (char *) ((uint) str + 4);
+  } else if (str[1] == '/' && str[2] >= '0' && str[2] <= '9' && str[3] == ']') {
+    button.op = OP_DIVIDE;
+    button.arg = (uint) str[2] - (uint) '0';
+    *str_p = (char *) ((uint) str + 4);
+  } else if (str[1] >= '0' && str[1] <= '9' && str[2] == '-' && str[3] == '>' && str[4] >= '0' && str[4] <= '9' && str[5] == ']') {
+    button.op = OP_REPLACE;
+    button.arg = (uint) str[1] - (uint) '0';
+    button.rep = (uint) str[4] - (uint) '0';
+    *str_p = (char *) ((uint) str + 6);
+  } else if (str[1] == 'o' && str[2] == 'c' && str[3] == 't' && str[4] == ']') {
+    button.op = OP_OCTAL;
+    *str_p = (char *) ((uint) str + 5);
+  } else if (str[1] == 'b' && str[2] == 'k' && str[3] == 's' && str[4] == 'p' && str[5] == ']') {
+    button.op = OP_DELETE;
+    *str_p = (char *) ((uint) str + 6);
+  }
+  return button;
+}
+
+uint press_button(uint value, button_t button) {
+  if (button.op == OP_APPEND) {
+    return button.arg + umul(value, 10);
+  } else if (button.op == OP_MULTIPLY) {
+    return umul(value, button.arg);
+  } else if (button.op == OP_DIVIDE) {
+    return udiv(value, button.arg);
+  } else if (button.op == OP_REPLACE && value == 0) {
+    return button.arg == 0 ? button.rep : 0;
+  } else if (button.op == OP_REPLACE) {
+    uint new = 0;
+    uint exp = 1;
+    while (value != 0) {
+      uint divided = udiv(value, 10);
+      uint digit = value - umul(divided, 10);
+      if (digit == button.arg) digit = button.rep;
+      digit = umul(digit, exp);
+      exp = umul(exp, 10);
+      new = new + digit;
+      value = divided;
+    }
+    return new;
+  } else if (button.op == OP_OCTAL) {
+    uint new = 0;
+    for (int i = 0; i < 8; i++) {
+      uint oct_digit = (value <| 3) & 0x7;
+      value = value << 3;
+      new = umul(new, 10) + oct_digit;
+    }
+    return new;
+  } else if (button.op == OP_DELETE) {
+    return udiv(value, 10);
+  }
+}
+
+#define set_t uint **
+set_t set_new() {
+  return calloc(256);
+}
+
+bool set_add(set_t set, uint value) {
+  uint *bucket = set[value & 0xFF];
+  if (bucket == nullptr) {
+    bucket = malloc(16);
+    bucket[0] = 1;
+    bucket[1] = value;
+    set[value & 0xFF] = bucket;
+    return true;
+  } else {
+    uint bucket_len = bucket[0];
+    for (int i = 1; i != bucket_len + 1; i++) {
+      if (bucket[i] == value) return false;
+    }
+    uint msize = msize(bucket);
+    if (bucket_len + 1 >= msize) {
+      bucket = realloc(bucket, msize + msize);
+      set[value & 0xFF] = bucket;
+    }
+    bucket[0] += bucket_len + 1;
+    bucket[bucket_len + 1] = value;
+    return true;
+  }
+}
+
+int main(uint argc, char **argv) {
+  if (argc != 1) {
+    print_str(STDOUT, "Invalid usage.\n");
+    return 1;
+  }
+  uint sum = 0;
+  set_t seen = set_new();
+  button_t *buttons = parse_buttons(argv[0]);
+  for (int i1 = 0; buttons[i1].op != OP_EOF; i1++) {
+    uint v1 = press_button(0, buttons[i1]);
+    if (set_add(seen, v1)) sum += v1;
+    for (int i2 = 0; buttons[i2].op != OP_EOF; i2++) {
+      uint v2 = press_button(v1, buttons[i2]);
+      if (set_add(seen, v2)) sum += v2;
+      for (int i3 = 0; buttons[i3].op != OP_EOF; i3++) {
+        uint v3 = press_button(v2, buttons[i3]);
+        if (set_add(seen, v3)) sum += v3;
+      }
+    }
+  }
+  print_int(STDOUT, (int) sum);
+  println(STDOUT);
+  return 0;
+}
