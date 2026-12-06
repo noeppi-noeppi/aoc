@@ -1,0 +1,252 @@
+#include <crt.mice>
+#include <stdlib.mice>
+#include <malloc.mice>
+#include <scan.mice>
+#include <parse.mice>
+#include <print.mice>
+
+#define TRANSFORM_ROT90  ((byte) 0b0001)
+#define TRANSFORM_ROT180 ((byte) 0b0010)
+#define TRANSFORM_FLIP   ((byte) 0b0100)
+#define TRANSFORM_MIN    ((byte) 0)
+#define TRANSFORM_MAX    (TRANSFORM_ROT90 | TRANSFORM_ROT180 | TRANSFORM_FLIP)
+
+#define CELL_CORNER ((byte) 0)
+#define CELL_EDGE   ((byte) 1)
+#define CELL_INNER  ((byte) 2)
+
+#define vector_t struct vector
+struct {
+  int x;
+  int y;
+} vector;
+
+vector_t transform(byte transformation, int x, int y) {
+  vector_t result;
+  result.x = x;
+  result.y = y;
+  if ((transformation & TRANSFORM_ROT90) != 0) {
+    result.x = y;
+    result.y = -x;
+  }
+  if ((transformation & TRANSFORM_ROT180) != 0) {
+    result.x = -result.x;
+    result.y = -result.y;
+  }
+  if ((transformation & TRANSFORM_FLIP) != 0) {
+    result.x = -result.x;
+  }
+  return result;
+}
+
+#define cell_t struct cell
+struct {
+  int x;
+  int y;
+  int n1;
+  int n2;
+  int n3;
+  int n4;
+} cell;
+
+#define grid_t struct grid
+struct {
+  uint len;
+  uint cap;
+  cell_t *data;
+} grid;
+
+byte cell_type(cell_t *cell) {
+  if (cell->n3 == -1) return CELL_CORNER;
+  if (cell->n4 == -1) return CELL_EDGE;
+  return CELL_INNER;
+}
+
+int cell_neigh(cell_t *cell, uint neigh_num) {
+  if (neigh_num == 0) return cell->n1;
+  if (neigh_num == 1) return cell->n2;
+  if (neigh_num == 2) return cell->n3;
+  if (neigh_num == 3) return cell->n4;
+  return -1;
+}
+
+grid_t grid_new() {
+  grid_t grid;
+  grid.len = 0;
+  grid.cap = 2048;
+  grid.data = malloc(sizeof(cell_t, 2048));
+  return grid;
+}
+
+cell_t *grid_cell(grid_t *grid, int idx) {
+  if (idx <= 0) return nullptr;
+  idx -= 1;
+  if (idx >= grid->len) {
+    if (idx >= grid->cap) {
+      uint cap = grid->cap;
+      do cap = cap + cap while (idx >= cap);
+      grid->data = realloc(grid->data, sizeof(cell_t, cap));
+      grid->cap = cap;
+    }
+    uint len = grid->len;
+    memset((void *) ((uint) grid->data + sizeof(cell_t, len)), (uint) -1, sizeof(cell_t, (uint) idx + 1 - len));
+    grid->len = (uint) idx + 1;
+  }
+  return (cell_t *) ((uint) grid->data + sizeof(cell_t, (uint) idx));
+}
+
+void grid_ins_con(cell_t *cell, int con) {
+  if (cell->n1 == con || cell->n2 == con || cell->n3 == con || cell->n4 == con) return;
+  else if (cell->n1 == -1) cell->n1 = con;
+  else if (cell->n2 == -1) cell->n2 = con;
+  else if (cell->n3 == -1) cell->n3 = con;
+  else if (cell->n4 == -1) cell->n4 = con;
+}
+
+void grid_connect(grid_t *grid, int idx1, int idx2) {
+  cell_t *cell1 = grid_cell(grid, idx1);
+  cell_t *cell2 = grid_cell(grid, idx2);
+  if (cell1 == nullptr || cell2 == nullptr) return;
+  grid_ins_con(cell1, idx2);
+  grid_ins_con(cell2, idx1);
+}
+
+void grid_measure(grid_t *grid) {
+  int origin_idx = -1;
+  cell_t *origin;
+  for (int idx = (int) grid->len; idx >= 1; idx--) {
+    cell_t *cell = grid_cell(grid, idx);
+    if (cell_type(cell) == CELL_CORNER) {
+      origin_idx = idx;
+      origin = cell;
+    }
+  }
+  if (origin_idx == -1) {
+    print_str(STDERR, "Invalid grid.\n");
+    exit(1);
+  }
+  cell_t *neigh1 = grid_cell(grid, origin->n1);
+  cell_t *neigh2 = grid_cell(grid, origin->n2);
+  grid_measure_edge(grid, origin_idx, origin->n1, neigh1, false);
+  origin->x = 0;
+  origin->y = 0;
+  grid_measure_edge(grid, origin_idx, origin->n2, neigh2, true);
+  do {} while (grid_measure_interior(grid));
+}
+
+void grid_measure_edge(grid_t *grid, int prev_idx, int cur_idx, cell_t *cur, bool is_y) {
+  cur->x = is_y ? 0 : 1;
+  cur->y = is_y ? 1 : 0;
+  int ctr = 2;
+  do {
+    int next_idx = -1;
+    cell_t *next;
+    for (uint neigh_num = 0; neigh_num < 4; neigh_num++) {
+      int neigh_idx = cell_neigh(cur, neigh_num);
+      if (neigh_idx != -1) {
+        cell_t *neigh = grid_cell(grid, neigh_idx);
+        if (neigh_idx != prev_idx && cell_type(neigh) != CELL_INNER) {
+          next_idx = neigh_idx;
+          next = neigh;
+        }
+      }
+    }
+    if (next_idx == -1) {
+      print_str(STDERR, "Invalid grid.\n");
+      exit(1);
+    }
+
+    prev_idx = cur_idx;
+    cur_idx = next_idx;
+    cur = next;
+
+    cur->x = is_y ? 0 : ctr;
+    cur->y = is_y ? ctr : 0;
+    ctr += 1;
+  } while (cell_type(cur) != CELL_CORNER);
+}
+
+cell_t **grid_ruler = { nullptr, nullptr, nullptr, nullptr };
+bool grid_measure_interior(grid_t *grid) {
+  bool progress = false;
+  for (int idx = (int) grid->len; idx >= 1; idx--) {
+    cell_t *cell = grid_cell(grid, idx);
+    if (cell->x == -1 || cell->y == -1) {
+      grid_ruler[0] = grid_cell(grid, cell->n1);
+      grid_ruler[1] = grid_cell(grid, cell->n2);
+      grid_ruler[2] = grid_cell(grid, cell->n3);
+      grid_ruler[3] = grid_cell(grid, cell->n4);
+      for (uint r1 = 0; r1 < 4; r1++) {
+        for (uint r2 = r1 + 1; r2 < 4; r2++) {
+          if (grid_ruler[r1] != nullptr && grid_ruler[r2] != nullptr) {
+            int x1 = grid_ruler[r1]->x;
+            int y1 = grid_ruler[r1]->y;
+            int x2 = grid_ruler[r2]->x;
+            int y2 = grid_ruler[r2]->y;
+            if (x1 != -1 && x2 != -1 && y1 != -1 && y2 != -1 && x1 != x2 && y1 != y2) {
+              cell->x = x1 > x2 ? x1 : x2;
+              cell->y = y1 > y2 ? y1 : y2;
+              progress = true;
+            }
+          }
+        }
+      }
+    }
+  }
+  return progress;
+}
+
+bool parse_input_line(grid_t *grid, char *line) {
+  int idx1;
+  int idx2;
+  if (!parse_int(&line, &idx1)) return false;
+  if (!parse_expect(&line, '-')) return false;
+  while (parse_int(&line, &idx2)) {
+    grid_connect(grid, idx1, idx2);
+    parse_expect(&line, ',');
+  }
+  return parse_eof(&line);
+}
+
+int main(uint argc, char **argv) {
+  char *line = nullptr;
+  grid_t grid = grid_new();
+  while (scan_line(STDIN, &line)) {
+    if (*line != '\0' && !parse_input_line(&grid, line)) {
+      print_str(STDERR, "Invalid input.\n");
+      return 1;
+    }
+  }
+  grid_measure(&grid);
+
+  cell_t *fix1 = grid_cell(&grid, 1);
+  cell_t *fix2 = grid_cell(&grid, 2);
+  cell_t *fix3 = grid_cell(&grid, 3);
+  if (fix1 == nullptr || fix1->x == -1 || fix1->y == -1 || fix2 == nullptr || fix2->x == -1 || fix2->y == -1|| fix3 == nullptr || fix3->x == -1 || fix3->y == -1) {
+    print_str(STDERR, "Invalid fixture.\n");
+    return 1;
+  }
+
+  for (byte transformation = TRANSFORM_MIN; transformation <= TRANSFORM_MAX; transformation++) {
+    vector_t fix1v = transform(transformation, fix1->x, fix1->y);
+    vector_t fix2v = transform(transformation, fix2->x, fix2->y);
+    vector_t fix3v = transform(transformation, fix3->x, fix3->y);
+    int trans_x = 47 - fix1v.x;
+    int trans_y = 30 - fix1v.y;
+    if (fix2v.x + trans_x == 29 && fix2v.y + trans_y == 59 && fix3v.x + trans_x == 56 && fix3v.y + trans_y == 35) {
+      cell_t *cell = grid_cell(&grid, 2026);
+      if (cell == nullptr || cell->x == -1 || cell->y == -1) {
+        print_str(STDERR, "Invalid light.\n");
+        return 1;
+      }
+      vector_t result = transform(transformation, cell->x, cell->y);
+      print_int(STDOUT, result.x + trans_x);
+      print_str(STDOUT, ",");
+      print_int(STDOUT, result.y + trans_y);
+      println(STDOUT);
+      return 0;
+    }
+  }
+  print_str(STDERR, "Incompatible grid.\n");
+  return 1;
+}

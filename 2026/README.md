@@ -5,3 +5,4 @@
 * [Day 3](day03/README.md)
 * [Day 4](day04/README.md)
 * [Day 5](day05/README.md)
+* [Day 6](day06/README.md)
